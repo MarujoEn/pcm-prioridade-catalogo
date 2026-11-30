@@ -1,0 +1,823 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PCM • Prioridade + Catálogo</title>
+<style>
+  :root{--bg:#f4f6f9;--card:#fff;--ink:#1c2733;--mut:#64748b;--acc:#0b5cad;--line:#e2e8f0;--ok:#177245;--warn:#b45309;--err:#b3261e}
+  *{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  .wrap{max-width:1200px;margin:0 auto;padding:20px}
+  h1{font-size:20px;margin:0 0 2px}.sub{color:var(--mut);margin:0 0 16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+  label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
+  input[type=date],input[type=text],input[type=number],select{padding:7px 9px;border:1px solid var(--line);border-radius:7px;font:inherit;background:#fff}
+  input[type=file]{font:inherit}
+  .drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mut)}
+  .drop.on{border-color:var(--acc);color:var(--acc)}
+  button{padding:7px 12px;border:1px solid var(--line);border-radius:7px;background:#fff;font:inherit;cursor:pointer}
+  button:hover{border-color:var(--acc);color:var(--acc)}
+  button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.pri:hover{filter:brightness(1.1);color:#fff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{background:#eef2f7;border-radius:999px;padding:4px 12px;font-size:12.5px}
+  .chip b{font-size:13px}.chip.ok{background:#e5f4ec;color:var(--ok)}.chip.bad{background:#fdecea;color:var(--err)}
+  .status{color:var(--mut);font-size:13px;min-height:18px;margin-top:8px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{position:sticky;top:0;background:#f8fafc;text-align:left;padding:8px;border-bottom:2px solid var(--line);white-space:nowrap}
+  td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:hover td{background:#f6f9fd}
+  .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .cod{font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
+  .pri{color:var(--mut);font-weight:600}
+  .tblwrap{max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+  .err{background:#fdecea;color:var(--err);border:1px solid #f5c6c2;border-radius:8px;padding:10px 14px;margin-bottom:14px}
+  .grow{flex:1;min-width:220px}
+  .foto{width:48px;height:64px;border:1px dashed var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--mut);font-size:16px;background:#fff;overflow:hidden}
+  .foto img{width:100%;height:100%;object-fit:cover;display:block}
+  .foto:hover{border-color:var(--acc)}
+  .foto.tem{border-style:solid}
+  .pendItem{position:relative;width:62px}
+  .pendItem img{width:60px;height:80px;object-fit:cover;border:2px solid var(--line);border-radius:6px;cursor:pointer;display:block}
+  .pendItem.sel img{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+  .pendItem small{display:block;font-size:10px;color:var(--mut);word-break:break-all;line-height:1.2;margin-top:2px}
+  .pendItem .x{position:absolute;top:-6px;right:-4px;width:18px;height:18px;border-radius:50%;background:var(--err);color:#fff;border:none;font-size:11px;line-height:1;padding:0;cursor:pointer}
+  td.est{cursor:pointer}
+  td.est:hover{background:#eef4fb}
+  td.est .val{border-bottom:1px dotted var(--mut)}
+  td.est.man .val{color:var(--acc);border-bottom-color:var(--acc);font-weight:600}
+  td.est .none{color:var(--mut)}
+  td.est input{width:90px;padding:3px 6px;font:inherit;text-align:right;border:1px solid var(--acc);border-radius:5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Prioridade de Itens — PCM</h1>
+  <p class="sub">Planilha legada → ranking por frequência · estoque (export do ERP + edição manual) · fotos 3:4 · ZIP com img/ · importar progresso para continuar em vários dias.</p>
+  <div id="libErr" class="err" hidden></div>
+
+  <div class="card">
+    <div class="row">
+      <div class="grow drop" id="drop">
+        <input type="file" id="file" accept=".xlsx,.xlsm,.xls">
+        <div style="margin-top:4px">ou arraste a planilha de pedidos aqui</div>
+      </div>
+      <div><label>Aba</label><select id="sheet" disabled></select></div>
+      <div class="chk"><input type="checkbox" id="pad" checked><label for="pad" style="margin:0">Completar códigos numéricos<br>com zeros à esquerda (11 díg.)</label></div>
+    </div>
+    <div class="status" id="status">Aguardando arquivo…</div>
+  </div>
+
+  <!-- === NOVO: continuidade === -->
+  <div class="card">
+    <div class="row">
+      <div class="grow drop" id="dropProg">
+        <input type="file" id="fileProg" accept=".zip,.json">
+        <div style="margin-top:4px">▶ <b>Continuar de onde parou</b> — importe o <b>ZIP exportado</b> (restaura tudo, inclusive fotos) ou só o <b>JSON</b> (estoques + filtro; fotos: arraste a pasta img/ extraída)</div>
+      </div>
+    </div>
+    <div class="status" id="progStatus">O ZIP é o seu "salvar": exportou hoje → importa amanhã → continua. Pode importar antes ou depois da planilha.</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div><label>De</label><input type="date" id="de" disabled></div>
+      <div><label>Até</label><input type="date" id="ate" disabled></div>
+      <div><label>&nbsp;</label>
+        <button data-preset="all" disabled>Tudo</button>
+        <button data-preset="year" disabled>Ano atual</button>
+        <button data-preset="12m" disabled>12 meses</button>
+        <button data-preset="90d" disabled>90 dias</button>
+      </div>
+      <div class="grow"><label>Buscar código ou item</label><input type="text" id="search" style="width:100%" disabled></div>
+      <div class="chk"><input type="checkbox" id="onlyMissing"><label for="onlyMissing" style="margin:0">Só incompletos<br>(sem foto ou estoque)</label></div>
+    </div>
+    <div class="chips" id="chips" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="grow drop" id="dropEst">
+        <input type="file" id="fileEst" accept=".csv,.txt,.xlsx,.xls">
+        <div style="margin-top:4px">Export de estoque do ERP (código + saldo) — opcional. Ou edite item a item na tabela (clique no valor).</div>
+      </div>
+      <div><label>Col. código</label><input type="text" id="estColCod" value="A" style="width:60px"></div>
+      <div><label>Col. saldo</label><input type="text" id="estColSal" value="B" style="width:60px"></div>
+      <div><label>Linha inicial</label><input type="number" id="estStart" value="2" min="1" style="width:70px"></div>
+      <div><label>&nbsp;</label><button id="estClear" disabled>Remover importado</button></div>
+    </div>
+    <div class="status" id="estStatus">Sem estoque importado. Linhas repetidas do mesmo código são somadas (multi-armazém). Valor manual (azul) sempre vence o importado.</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="grow drop" id="dropImg">
+        <input type="file" id="fileImg" accept="image/*" multiple>
+        <div style="margin-top:4px">Fotos dos itens — nome do arquivo = código (ex.: <b>01000101875.jpg</b>). Arraste várias ou importe a pasta.</div>
+      </div>
+      <div><label>&nbsp;</label><button id="btnFolder">Importar pasta…</button>
+        <input type="file" id="folderImg" webkitdirectory multiple hidden></div>
+      <div><label>Resolução (3:4)</label>
+        <select id="imgSize">
+          <option value="600">600×800</option>
+          <option value="900" selected>900×1200 (padrão)</option>
+          <option value="1200">1200×1600</option>
+        </select></div>
+      <div><label>Enquadramento</label>
+        <select id="imgMode">
+          <option value="cover" selected>Cortar (preenche 3:4)</option>
+          <option value="contain">Ajustar (fundo branco, sem corte)</option>
+        </select></div>
+      <div><label>&nbsp;</label><button id="imgClear" disabled>Limpar</button></div>
+    </div>
+    <div class="status" id="imgStatus">Saída: JPG 900×1200 (3:4), qualidade 85%, fundo branco, nome = CODIGO.jpg. Nada sai do seu computador.</div>
+    <div id="pendWrap" hidden>
+      <div class="status">⚠ Não casaram com nenhum código — <b>clique numa foto abaixo</b> e depois na célula 📷 da linha do item para associar:</div>
+      <div id="pend" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px"></div>
+    </div>
+    <input type="file" id="fileOne" accept="image/*" hidden>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <button class="pri" id="expPack" disabled>📦 Exportar catálogo ZIP</button>
+      <span class="status" id="count" style="margin:0"></span>
+    </div>
+    <div class="tblwrap">
+      <table>
+        <thead><tr>
+          <th>#</th><th>Código</th><th>Foto</th><th>Item</th><th class="num">Pedidos</th><th class="num">SCs distintas</th>
+          <th class="num">Mediana</th><th class="num">Qtd. total</th><th class="num" title="Clique no valor para editar">Estoque ✎</th><th>1ª solicitação</th><th>Última solicitação</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div style="text-align:center;margin-top:10px"><button id="more" hidden>Mostrar mais</button></div>
+  </div>
+</div>
+
+<!-- ÚNICA dependência. Para 100% offline: baixe e cole o conteúdo num <script> aqui -->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const COL={data:3,sc:4,cod:5,nome:6,qtd:7}, FIRST_ROW=4;
+let WB=null,FONTE='',ROWS=[],EXC=[],WARN=[],AGG=null,VIEW=[],shown=100,MIN=null,MAX=null;
+let EST=new Map();
+const EST_MAN=new Map();
+const IMGS=new Map();         // codigo -> {file, blob, url, restored?}
+let PEND=[],SELPEND=null,pickFor=null,imgBusy=false;
+let PENDING_FILTER=null;      // NOVO: filtro do JSON aguardando a planilha carregar
+
+if(typeof XLSX==='undefined'){
+  $('libErr').hidden=false;
+  $('libErr').textContent='SheetJS não carregou (sem internet ou CDN bloqueado). Baixe xlsx.full.min.js em https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js e cole o conteúdo dentro de um <script> neste arquivo, substituindo a tag com src.';
+}
+
+const tick=()=>new Promise(r=>setTimeout(r,25));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const nf=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
+const pad2=n=>String(n).padStart(2,'0');
+const fmtBR=ms=>{const d=new Date(ms);return pad2(d.getUTCDate())+'/'+pad2(d.getUTCMonth()+1)+'/'+d.getUTCFullYear();};
+const iso=ms=>new Date(ms).toISOString().slice(0,10);
+const setStatus=t=>$('status').textContent=t;
+const setImgStatus=t=>$('imgStatus').textContent=t;
+const setProgStatus=t=>$('progStatus').textContent=t;
+const getEst=cod=>EST_MAN.has(cod)?EST_MAN.get(cod):(EST.has(cod)?EST.get(cod):null);
+
+function getCell(ws,r,c){
+  if(ws['!data']) return (ws['!data'][r]||[])[c]||null;
+  return ws[XLSX.utils.encode_cell({r,c})]||null;
+}
+function cellText(cell){
+  if(!cell) return '';
+  if(cell.w!=null) return String(cell.w).trim();
+  return cell.v==null?'':String(cell.v).trim();
+}
+function mkUTC(y,m,d){
+  if(m<1||m>12||d<1||d>31||y<1990||y>2100) return null;
+  const t=Date.UTC(y,m-1,d),dt=new Date(t);
+  return (dt.getUTCMonth()===m-1&&dt.getUTCDate()===d)?t:null;
+}
+function parseDateStr(s){
+  if(!s) return null; s=s.trim();
+  let m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?:\s.*)?$/);
+  if(m){let y=+m[3]; if(y<100)y+=y<50?2000:1900; return mkUTC(y,+m[2],+m[1]);}
+  m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(m) return mkUTC(+m[1],+m[2],+m[3]);
+  return null;
+}
+function parseDateCell(cell){
+  if(!cell) return null;
+  if(cell.t==='n'&&typeof cell.v==='number'){
+    const p=XLSX.SSF.parse_date_code(cell.v);
+    return p?mkUTC(p.y,p.m,p.d):null;
+  }
+  if(cell.t==='d'&&cell.v instanceof Date)
+    return mkUTC(cell.v.getFullYear(),cell.v.getMonth()+1,cell.v.getDate());
+  return parseDateStr(cellText(cell));
+}
+function parseQtyCell(cell){
+  if(!cell) return null;
+  if(typeof cell.v==='number') return isFinite(cell.v)?cell.v:null;
+  let s=cellText(cell).replace(/[^\d.,-]/g,'');
+  if(!s) return null;
+  const neg=s.includes('-'); s=s.replace(/-/g,'');
+  const hasC=s.includes(','),hasD=s.includes('.');
+  if(hasC){
+    s=s.replace(/\./g,''); const p=s.split(','); const dec=p.length>1?p.pop():'';
+    s=p.join('')+(dec?'.'+dec:'');
+  }else if(hasD&&/^\d{1,3}(\.\d{3})+$/.test(s)) s=s.replace(/\./g,'');
+  const n=parseFloat(s);
+  return isFinite(n)?(neg?-n:n):null;
+}
+function median(a){
+  if(!a.length) return null;
+  const s=[...a].sort((x,y)=>x-y),m=s.length>>1;
+  return s.length%2?s[m]:(s[m-1]+s[m])/2;
+}
+
+function extractSheet(resetDates){
+  ROWS=[];EXC=[];WARN=[];
+  const names=$('sheet').value==='__ALL__'?WB.SheetNames:[$('sheet').value];
+  const doPad=$('pad').checked;
+  for(const name of names){
+    const ws=WB.Sheets[name]; if(!ws||!ws['!ref']) continue;
+    const range=XLSX.utils.decode_range(ws['!ref']);
+    for(let r=FIRST_ROW;r<=range.e.r;r++){
+      const cD=getCell(ws,r,COL.data),cE=getCell(ws,r,COL.sc),cF=getCell(ws,r,COL.cod),
+            cG=getCell(ws,r,COL.nome),cH=getCell(ws,r,COL.qtd);
+      if(!cD&&!cE&&!cF&&!cG&&!cH) continue;
+      const linha=r+1;
+      const raw={aba:name,linha,data:cellText(cD),sc:cellText(cE),codigo:cellText(cF),nome:cellText(cG),qtd:cellText(cH)};
+      if(!raw.codigo){EXC.push({...raw,motivo:'Código vazio'});continue;}
+      let cod=raw.codigo;
+      if(doPad&&/^\d+$/.test(cod)&&cod.length<11) cod=cod.padStart(11,'0');
+      const d=parseDateCell(cD);
+      if(d==null){EXC.push({...raw,motivo:'Data inválida ou ausente'});continue;}
+      const q=parseQtyCell(cH);
+      if(q==null) WARN.push({...raw,motivo:'Quantidade inválida (pedido contado, fora da mediana)'});
+      else if(q<=0) WARN.push({...raw,motivo:'Quantidade ≤ 0 (pedido contado, fora da mediana)'});
+      ROWS.push({d,cod,sc:raw.sc,nome:raw.nome.replace(/\s+/g,' '),q:(q!=null&&q>0)?q:null});
+    }
+  }
+  MIN=null;MAX=null;
+  for(const row of ROWS){if(MIN==null||row.d<MIN)MIN=row.d; if(MAX==null||row.d>MAX)MAX=row.d;}
+  if(resetDates&&MIN!=null){$('de').value=iso(MIN);$('ate').value=iso(MAX);}
+}
+
+function aggregate(){
+  if(!ROWS.length){AGG=null;render();return;}
+  let from=$('de').value?Date.parse($('de').value+'T00:00:00Z'):MIN;
+  let to=$('ate').value?Date.parse($('ate').value+'T00:00:00Z'):MAX;
+  if(from>to)[from,to]=[to,from];
+  const map=new Map(); let valid=0;
+  for(const row of ROWS){
+    if(row.d<from||row.d>to) continue;
+    valid++;
+    let a=map.get(row.cod);
+    if(!a){a={nomes:new Map(),q:[],n:0,scs:new Set(),min:row.d,max:row.d,total:0};map.set(row.cod,a);}
+    a.n++;
+    if(row.sc)a.scs.add(row.sc);
+    if(row.nome)a.nomes.set(row.nome,(a.nomes.get(row.nome)||0)+1);
+    if(row.q!=null){a.q.push(row.q);a.total+=row.q;}
+    if(row.d<a.min)a.min=row.d;
+    if(row.d>a.max)a.max=row.d;
+  }
+  const items=[...map.entries()].map(([cod,a])=>{
+    let desc='',best=-1;
+    for(const [n,c] of a.nomes) if(c>best){best=c;desc=n;}
+    return {codigo:cod,descricao:desc,pedidos:a.n,scs_distintas:a.scs.size,
+      quantidade_mediana:median(a.q),quantidade_total:Math.round(a.total*100)/100,
+      _min:a.min,_max:a.max};
+  });
+  items.sort((a,b)=>b.pedidos-a.pedidos
+    ||(b.quantidade_mediana??-1)-(a.quantidade_mediana??-1)
+    ||b._max-a._max
+    ||(a.codigo<b.codigo?-1:a.codigo>b.codigo?1:0));
+  items.forEach((it,i)=>it.prioridade=i+1);
+  AGG={items,valid,from,to};
+  shown=100;
+  render();
+}
+
+function render(){
+  const q=norm($('search').value.trim()),miss=$('onlyMissing').checked;
+  VIEW=AGG?AGG.items.filter(it=>
+    (!q||norm(it.codigo).includes(q)||norm(it.descricao).includes(q))
+    &&(!miss||!IMGS.has(it.codigo)||getEst(it.codigo)==null)):[];
+  const slice=VIEW.slice(0,shown),frag=document.createDocumentFragment();
+  for(const it of slice){
+    const im=IMGS.get(it.codigo),ev=getEst(it.codigo);
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td class="pri">${it.prioridade}</td><td class="cod">${esc(it.codigo)}</td>
+      <td><div class="foto${im?' tem':''}" data-cod="${esc(it.codigo)}" title="${im?'Substituir foto':'Associar foto'}">${im?`<img src="${im.url}" loading="lazy">`:'📷'}</div></td>
+      <td>${esc(it.descricao)}</td><td class="num"><b>${it.pedidos}</b></td>
+      <td class="num">${it.scs_distintas}</td>
+      <td class="num">${it.quantidade_mediana==null?'—':nf.format(it.quantidade_mediana)}</td>
+      <td class="num">${nf.format(it.quantidade_total)}</td>
+      <td class="num est${EST_MAN.has(it.codigo)?' man':''}" data-cod="${esc(it.codigo)}" title="Clique para editar o estoque"><span class="${ev==null?'none':'val'}">${ev==null?'—':nf.format(ev)}</span></td>
+      <td>${fmtBR(it._min)}</td><td>${fmtBR(it._max)}</td>`;
+    frag.appendChild(tr);
+  }
+  $('tbody').replaceChildren(frag);
+  $('count').textContent=AGG?`${VIEW.length} itens no filtro (mostrando ${slice.length})${miss?' · só incompletos':''}`:'';
+  $('more').hidden=VIEW.length<=shown;
+  $('more').textContent=`Mostrar mais (${VIEW.length-shown} restantes)`;
+  renderChips();
+  updateExportBtn();
+}
+
+function renderChips(){
+  const lidas=ROWS.length+EXC.length;
+  const soma=AGG?AGG.items.reduce((s,i)=>s+i.pedidos,0):0;
+  const ok=AGG&&soma===AGG.valid;
+  $('chips').innerHTML=AGG?`
+    <span class="chip">Lidas: <b>${nf.format(lidas)}</b></span>
+    <span class="chip">Válidas no período: <b>${nf.format(AGG.valid)}</b></span>
+    <span class="chip">Excluídas: <b>${nf.format(EXC.length)}</b></span>
+    <span class="chip">Avisos: <b>${nf.format(WARN.length)}</b></span>
+    <span class="chip">Códigos únicos: <b>${nf.format(AGG.items.length)}</b></span>
+    <span class="chip">${fmtBR(AGG.from)} → ${fmtBR(AGG.to)}</span>
+    <span class="chip ${ok?'ok':'bad'}">${ok?'✓ Σ pedidos = linhas válidas':'✗ Σ pedidos ≠ linhas válidas'}</span>
+    ${EST.size?`<span class="chip">Estoque importado: <b>${nf.format(EST.size)}</b></span>`:''}
+    ${EST_MAN.size?`<span class="chip">Estoque manual: <b>${nf.format(EST_MAN.size)}</b></span>`:''}
+    <span class="chip ${IMGS.size?'ok':''}">Fotos: <b>${IMGS.size}</b></span>`:'';
+}
+function updateExportBtn(){
+  const has=AGG&&AGG.items.length>0;
+  $('expPack').disabled=!has;
+  $('expPack').textContent=`📦 Exportar catálogo ZIP (${has?AGG.items.length:0} itens · ${IMGS.size} fotos)`;
+}
+
+function paintEst(td,cod){
+  const v=getEst(cod);
+  td.classList.toggle('man',EST_MAN.has(cod));
+  td.innerHTML=`<span class="${v==null?'none':'val'}">${v==null?'—':nf.format(v)}</span>`;
+}
+function startEstEdit(td){
+  const cod=td.dataset.cod,cur=getEst(cod);
+  td.innerHTML='';
+  const inp=document.createElement('input');
+  inp.type='text';inp.value=cur==null?'':String(cur).replace('.',',');
+  td.appendChild(inp);inp.focus();inp.select();
+  let done=false;
+  const commit=save=>{
+    if(done)return;done=true;
+    const raw=inp.value.trim();
+    if(save){
+      if(raw==='')EST_MAN.delete(cod);
+      else{
+        const q=parseQtyCell({v:raw,w:raw});
+        if(q==null)setStatus(`Estoque inválido: "${raw}" — use número (ex.: 12 ou 1.234,5).`);
+        else EST_MAN.set(cod,q);
+      }
+    }
+    paintEst(td,cod);renderChips();
+  };
+  inp.onkeydown=ev=>{
+    if(ev.key==='Enter'){ev.preventDefault();commit(true);}
+    else if(ev.key==='Escape')commit(false);
+  };
+  inp.onblur=()=>commit(true);
+}
+
+/* ================= exportação unificada em ZIP ================= */
+function buildJSON(){
+  return {
+    gerado_em:new Date().toISOString(),fonte:FONTE,
+    aba:$('sheet').value==='__ALL__'?'todas':$('sheet').value,
+    filtro:{de:iso(AGG.from),ate:iso(AGG.to)},
+    linhas_lidas:ROWS.length+EXC.length,linhas_validas:AGG.valid,
+    linhas_excluidas:EXC.length,avisos:WARN.length,codigos_unicos:AGG.items.length,
+    itens_com_imagem:AGG.items.filter(i=>IMGS.has(i.codigo)).length,
+    itens_com_estoque:AGG.items.filter(i=>getEst(i.codigo)!=null).length,
+    criterio:'pedidos desc, mediana desc, ultima data desc, codigo asc',
+    estrutura:{imagens:'img/',formato:'jpg',resolucao:(+$('imgSize').value)+'x'+Math.round(+$('imgSize').value*4/3)},
+    itens:AGG.items.map(it=>({
+      prioridade:it.prioridade,codigo:it.codigo,descricao:it.descricao,
+      pedidos:it.pedidos,scs_distintas:it.scs_distintas,
+      quantidade_mediana:it.quantidade_mediana,quantidade_total:it.quantidade_total,
+      estoque_atual:getEst(it.codigo),
+      estoque_fonte:EST_MAN.has(it.codigo)?'manual':(EST.has(it.codigo)?'importado':null),
+      imagem:IMGS.has(it.codigo)?'img/'+it.codigo+'.jpg':null,
+      data_primeira_solicitacao:iso(it._min),data_ultima_solicitacao:iso(it._max)
+    }))
+  };
+}
+const csvCell=v=>{v=v==null?'':String(v);return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+const baseName=()=>AGG?`prioridade_itens_${iso(AGG.from)}_a_${iso(AGG.to)}`:'catalogo';
+function buildCSV(){
+  const head='prioridade;codigo;descricao;pedidos;scs_distintas;quantidade_mediana;quantidade_total;estoque_atual;estoque_fonte;imagem;data_primeira;data_ultima';
+  const lines=AGG.items.map(it=>[it.prioridade,it.codigo,it.descricao,it.pedidos,it.scs_distintas,
+    it.quantidade_mediana==null?'':nf.format(it.quantidade_mediana),nf.format(it.quantidade_total),
+    getEst(it.codigo)==null?'':nf.format(getEst(it.codigo)),
+    EST_MAN.has(it.codigo)?'manual':(EST.has(it.codigo)?'importado':''),
+    IMGS.has(it.codigo)?'img/'+it.codigo+'.jpg':'',
+    fmtBR(it._min),fmtBR(it._max)].map(csvCell).join(';'));
+  return [head,...lines].join('\r\n');
+}
+function buildProb(){
+  const head='tipo;aba;linha_excel;motivo;data_bruta;sc;codigo;nome;qtd_bruta';
+  const rows=[...EXC.map(e=>['EXCLUIDA',e]),...WARN.map(w=>['AVISO',w])]
+    .map(([t,e])=>[t,e.aba,e.linha,e.motivo,e.data,e.sc,e.codigo,e.nome,e.qtd].map(csvCell).join(';'));
+  return [head,...rows].join('\r\n');
+}
+function download(name,content,mime){
+  const url=URL.createObjectURL(new Blob([content],{type:mime}));
+  const a=document.createElement('a');a.href=url;a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+$('expPack').onclick=async()=>{
+  if(!AGG)return;
+  const enc=new TextEncoder(),entries=[];
+  setStatus('Montando pacote…');await tick();
+  entries.push({name:baseName()+'.json',u8:enc.encode(JSON.stringify(buildJSON(),null,2))});
+  entries.push({name:baseName()+'.csv',u8:enc.encode('\uFEFF'+buildCSV())});
+  if(EXC.length+WARN.length)
+    entries.push({name:'problemas_'+baseName()+'.csv',u8:enc.encode('\uFEFF'+buildProb())});
+  if(IMGS.size){
+    entries.push({name:'img/',u8:new Uint8Array(0),dir:true});
+    let i=0;
+    for(const [cod,rec] of IMGS){
+      setStatus(`Empacotando imagens ${++i}/${IMGS.size}…`);
+      entries.push({name:'img/'+cod+'.jpg',u8:new Uint8Array(await rec.blob.arrayBuffer())});
+      if(i%10===0)await tick();
+    }
+  }
+  download('catalogo_'+baseName()+'.zip',zipStore(entries),'application/zip');
+  setStatus(`Pacote gerado: JSON + CSV${EXC.length+WARN.length?' + problemas':''} na raiz · ${IMGS.size} fotos em img/.`);
+};
+
+/* === NOVO: leitor ZIP (store nativo; deflate via DecompressionStream se disponível) === */
+async function unzip(buf){
+  const u8=new Uint8Array(buf),dv=new DataView(buf),dec=new TextDecoder();
+  let eo=-1;
+  for(let i=u8.length-22;i>=Math.max(0,u8.length-22-65535);i--){
+    if(dv.getUint32(i,true)===0x06054b50){eo=i;break;}
+  }
+  if(eo<0)throw new Error('ZIP inválido (fim de diretório não encontrado). Use o ZIP exportado pela ferramenta.');
+  const count=dv.getUint16(eo+10,true);
+  let p=dv.getUint32(eo+16,true);
+  const out=[];
+  for(let n=0;n<count;n++){
+    if(dv.getUint32(p,true)!==0x02014b50)throw new Error('ZIP corrompido (diretório central).');
+    const method=dv.getUint16(p+10,true),crc=dv.getUint32(p+16,true),csize=dv.getUint32(p+20,true);
+    const nlen=dv.getUint16(p+28,true),elen=dv.getUint16(p+30,true),clen=dv.getUint16(p+32,true);
+    const lho=dv.getUint32(p+42,true);
+    const name=dec.decode(u8.subarray(p+46,p+46+nlen));
+    p+=46+nlen+elen+clen;
+    if(name.endsWith('/'))continue;
+    if(dv.getUint32(lho,true)!==0x04034b50)throw new Error('ZIP corrompido (cabeçalho local).');
+    const dstart=lho+30+dv.getUint16(lho+26,true)+dv.getUint16(lho+28,true);
+    const data=u8.subarray(dstart,dstart+csize);
+    let bytes;
+    if(method===0)bytes=data;
+    else if(method===8){
+      if(typeof DecompressionStream==='undefined')
+        throw new Error('ZIP re-comprimido (deflate) e navegador antigo. Use o ZIP original exportado pela ferramenta.');
+      bytes=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    }else throw new Error('Compressão não suportada no ZIP (método '+method+').');
+    if(crc32(bytes)!==crc)throw new Error('Arquivo corrompido no ZIP: '+name);
+    out.push({name,data:bytes});
+  }
+  return out;
+}
+
+/* === NOVO: aplicar progresso do JSON === */
+function applyProgress(json){
+  if(!json||!Array.isArray(json.itens))
+    throw new Error('JSON sem lista de itens — use o arquivo exportado pela ferramenta.');
+  const doPad=$('pad').checked;
+  let man=0,imp=0,ref=0;
+  for(const it of json.itens){
+    const cod=normCodeStr(it.codigo,doPad);
+    if(!cod)continue;
+    if(it.estoque_atual!=null){
+      if(it.estoque_fonte==='importado'){EST.set(cod,it.estoque_atual);imp++;}
+      else{EST_MAN.set(cod,it.estoque_atual);man++;} // sem fonte (export antigo) = trata como manual
+    }
+    if(it.imagem)ref++;
+  }
+  if(json.estrutura&&json.estrutura.resolucao){
+    const w=parseInt(json.estrutura.resolucao,10);
+    if([600,900,1200].includes(w))$('imgSize').value=String(w);
+  }
+  if(json.filtro&&json.filtro.de&&json.filtro.ate){
+    if(ROWS.length){$('de').value=json.filtro.de;$('ate').value=json.filtro.ate;}
+    else PENDING_FILTER=json.filtro;
+  }
+  $('estClear').disabled=!EST.size;
+  return {man,imp,ref};
+}
+
+/* === NOVO: importar ZIP/JSON de continuidade === */
+async function loadProgress(file){
+  try{
+    setProgStatus('Lendo progresso…');await tick();
+    const ext=file.name.split('.').pop().toLowerCase();
+    let json=null,imgs=0;
+    if(ext==='json'){
+      json=JSON.parse(await file.text());
+    }else if(ext==='zip'){
+      const entries=await unzip(await file.arrayBuffer());
+      const jentry=entries.find(e=>/^prioridade[^/]*\.json$/i.test(e.name))
+                 ||entries.find(e=>/^[^/]+\.json$/i.test(e.name));
+      if(jentry)json=JSON.parse(new TextDecoder().decode(jentry.data));
+      const doPad=$('pad').checked;
+      for(const e of entries){
+        const m=e.name.match(/^img\/([^/]+)\.jpe?g$/i);
+        if(!m)continue;
+        const cod=normCodeStr(m[1],doPad);
+        const blob=new Blob([e.data],{type:'image/jpeg'});
+        const old=IMGS.get(cod);if(old)URL.revokeObjectURL(old.url);
+        IMGS.set(cod,{file:null,blob,url:URL.createObjectURL(blob),restored:true});
+        imgs++;
+        if(imgs%50===0){setProgStatus(`Restaurando fotos ${imgs}…`);await tick();}
+      }
+    }else{setProgStatus('Use o ZIP exportado ou o JSON.');return;}
+    let r={man:0,imp:0,ref:0};
+    if(json)r=applyProgress(json);
+    if(ROWS.length)aggregate();else render();
+    updateImgUI();
+    setProgStatus(`✓ Progresso importado: ${r.man} estoques manuais · ${r.imp} importados · ${imgs} fotos restauradas`+
+      (!json?' · ZIP sem JSON na raiz':'')+
+      (r.ref&&!imgs?` · o JSON referencia ${r.ref} fotos — arraste a pasta img/ extraída para restaurá-las`:'')+
+      (!ROWS.length?' · carregue a planilha para ver a tabela (filtro será reaplicado)':'')+
+      (imgs?' · fotos restauradas não reprocessam ao mudar resolução':''));
+  }catch(e){console.error(e);setProgStatus('⚠ Erro ao importar: '+e.message);}
+}
+$('fileProg').onchange=e=>{if(e.target.files[0])loadProgress(e.target.files[0]);e.target.value='';};
+const dropProg=$('dropProg');
+dropProg.ondragover=e=>{e.preventDefault();dropProg.classList.add('on');};
+dropProg.ondragleave=()=>dropProg.classList.remove('on');
+dropProg.ondrop=e=>{e.preventDefault();dropProg.classList.remove('on');e.dataTransfer.files[0]&&loadProgress(e.dataTransfer.files[0]);};
+
+async function loadFile(file){
+  if(typeof XLSX==='undefined') return;
+  try{
+    setStatus('Lendo arquivo…');await tick();
+    const buf=await file.arrayBuffer();
+    setStatus('Interpretando planilha (100k linhas pode levar alguns segundos)…');await tick();
+    WB=XLSX.read(buf,{type:'array',dense:true});
+    FONTE=file.name;
+    $('sheet').innerHTML=WB.SheetNames.map(n=>`<option>${esc(n)}</option>`).join('')
+      +(WB.SheetNames.length>1?'<option value="__ALL__">Todas as abas (mesmo layout)</option>':'');
+    $('sheet').disabled=false;
+    setStatus('Normalizando linhas…');await tick();
+    extractSheet(true);
+    if(PENDING_FILTER){$('de').value=PENDING_FILTER.de;$('ate').value=PENDING_FILTER.ate;PENDING_FILTER=null;} // NOVO
+    ['de','ate','search'].forEach(id=>$(id).disabled=false);
+    document.querySelectorAll('[data-preset]').forEach(b=>b.disabled=false);
+    aggregate();
+    setStatus(`Pronto. ${nf.format(ROWS.length+EXC.length)} linhas processadas de "${FONTE}".`);
+    rematchPend();
+  }catch(e){console.error(e);setStatus('Erro: '+e.message);}
+}
+$('file').onchange=e=>e.target.files[0]&&loadFile(e.target.files[0]);
+const drop=$('drop');
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('on');};
+drop.ondragleave=()=>drop.classList.remove('on');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('on');e.dataTransfer.files[0]&&loadFile(e.dataTransfer.files[0]);};
+$('sheet').onchange=()=>{extractSheet(true);aggregate();rematchPend();};
+$('pad').onchange=()=>{if(WB){extractSheet(false);aggregate();rematchPend();}};
+$('de').onchange=$('ate').onchange=aggregate;
+$('search').oninput=()=>{shown=100;render();};
+$('onlyMissing').onchange=()=>{shown=100;render();};
+$('more').onclick=()=>{shown+=200;render();};
+document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{
+  if(MIN==null)return;
+  const now=new Date(),today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate());
+  let from=MIN,to=MAX;
+  if(b.dataset.preset==='year'){from=Date.UTC(now.getFullYear(),0,1);to=Date.UTC(now.getFullYear(),11,31);}
+  if(b.dataset.preset==='12m'){from=today-364*864e5;to=today;}
+  if(b.dataset.preset==='90d'){from=today-89*864e5;to=today;}
+  $('de').value=iso(Math.max(from,MIN));$('ate').value=iso(Math.min(to,MAX));
+  aggregate();
+});
+
+/* ================= ESTOQUE: import do ERP ================= */
+function colLetter(s){s=String(s).trim().toUpperCase();let n=0;
+  for(const c of s){if(c<'A'||c>'Z')return 0;n=n*26+(c.charCodeAt(0)-64);}return n-1;}
+function normCodeStr(s,doPad){s=String(s??'').trim().toUpperCase();
+  if(doPad&&/^\d+$/.test(s)&&s.length<11)s=s.padStart(11,'0');return s;}
+
+async function loadEst(file){
+  if(typeof XLSX==='undefined')return;
+  try{
+    $('estStatus').textContent='Lendo estoque…';await tick();
+    const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null});
+    const ci=colLetter($('estColCod').value),si=colLetter($('estColSal').value);
+    const start=Math.max(0,(+$('estStart').value||1)-1),doPad=$('pad').checked;
+    const m=new Map();let n=0,bad=0;
+    for(let r=start;r<rows.length;r++){
+      const row=rows[r];if(!row)continue;
+      const cod=normCodeStr(row[ci],doPad);
+      const q=parseQtyCell({v:row[si],w:String(row[si]??'')});
+      if(!cod||q==null){bad++;continue;}
+      m.set(cod,(m.get(cod)||0)+q);n++;
+    }
+    EST=m;$('estClear').disabled=false;
+    $('estStatus').textContent=`Estoque: ${nf.format(m.size)} códigos · ${nf.format(n)} linhas somadas · ${nf.format(bad)} ignoradas · fonte "${file.name}". Valores manuais têm precedência.`;
+    render();
+  }catch(e){$('estStatus').textContent='Erro no estoque: '+e.message;}
+}
+$('fileEst').onchange=e=>{if(e.target.files[0])loadEst(e.target.files[0]);e.target.value='';};
+const dropEst=$('dropEst');
+dropEst.ondragover=e=>{e.preventDefault();dropEst.classList.add('on');};
+dropEst.ondragleave=()=>dropEst.classList.remove('on');
+dropEst.ondrop=e=>{e.preventDefault();dropEst.classList.remove('on');e.dataTransfer.files[0]&&loadEst(e.dataTransfer.files[0]);};
+$('estClear').onclick=()=>{EST=new Map();$('estClear').disabled=true;
+  $('estStatus').textContent='Estoque importado removido. Valores manuais mantidos.';render();};
+
+/* ================= IMAGENS ================= */
+function codeSet(){const s=new Set();for(const r of ROWS)s.add(r.cod);return s;}
+function stemCandidates(name){
+  const s=name.replace(/\.[^.]+$/,'').trim().toUpperCase();
+  return [...new Set([s,
+    s.replace(/\s*\(\d+\)\s*$/,''),
+    s.replace(/[_\-\s]+\d{1,3}$/,''),
+    s.split(/[\s_\-]/)[0]
+  ].filter(Boolean))];
+}
+async function decodeImage(file){
+  try{return await createImageBitmap(file,{imageOrientation:'from-image'});}
+  catch(_){
+    return await new Promise((res,rej)=>{
+      const url=URL.createObjectURL(file),img=new Image();
+      img.onload=()=>{URL.revokeObjectURL(url);res(img);};
+      img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('decode'));};
+      img.src=url;
+    });
+  }
+}
+async function processImage(file){
+  let bmp;try{bmp=await decodeImage(file);}catch(_){return null;}
+  const W=+$('imgSize').value,H=Math.round(W*4/3);
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const ctx=cv.getContext('2d');
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  ctx.imageSmoothingQuality='high';
+  const sw=bmp.width||bmp.naturalWidth,sh=bmp.height||bmp.naturalHeight;
+  const s=$('imgMode').value==='cover'?Math.max(W/sw,H/sh):Math.min(W/sw,H/sh);
+  const dw=sw*s,dh=sh*s;
+  ctx.drawImage(bmp,(W-dw)/2,(H-dh)/2,dw,dh);
+  if(bmp.close)bmp.close();
+  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.85));
+  return blob?{blob}:null;
+}
+function assignImage(cod,file,processed){
+  const old=IMGS.get(cod);if(old)URL.revokeObjectURL(old.url);
+  IMGS.set(cod,{file,blob:processed.blob,url:URL.createObjectURL(processed.blob)});
+}
+function updateImgUI(){
+  $('imgClear').disabled=!IMGS.size&&!PEND.length;
+  updateExportBtn();
+}
+async function intakeImages(fileList){
+  const files=[...fileList].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|bmp|gif)$/i.test(f.name));
+  if(!files.length)return;
+  const codes=codeSet(),doPad=$('pad').checked;
+  let ok=0,pend=0,fail=0;
+  for(let i=0;i<files.length;i++){
+    const f=files[i];
+    setImgStatus(`Processando ${i+1}/${files.length}: ${f.name}`);
+    let cod=null;
+    for(const cand of stemCandidates(f.name)){
+      const c=normCodeStr(cand,doPad);
+      if(codes.has(c)){cod=c;break;}
+    }
+    if(cod){
+      const r=await processImage(f);
+      if(r){assignImage(cod,f,r);ok++;}
+      else{fail++;PEND.push({file:f,url:URL.createObjectURL(f),name:f.name,err:true});}
+    }else{PEND.push({file:f,url:URL.createObjectURL(f),name:f.name});pend++;}
+    if(i%3===0)await tick();
+  }
+  SELPEND=null;renderPend();updateImgUI();render();
+  setImgStatus(`Importadas: ${ok} associadas · ${pend} pendentes · ${fail} ilegíveis`+
+    (ROWS.length?'':' — carregue a planilha e as pendentes casam sozinhas')+
+    (fail?' (HEIC do iPhone não abre no navegador — converta para JPG)':''));
+}
+async function rematchPend(){
+  if(!PEND.length||!ROWS.length)return;
+  const codes=codeSet(),doPad=$('pad').checked;let done=0;
+  for(let i=PEND.length-1;i>=0;i--){
+    const p=PEND[i];if(p.err)continue;
+    let cod=null;
+    for(const cand of stemCandidates(p.name)){const c=normCodeStr(cand,doPad);if(codes.has(c)){cod=c;break;}}
+    if(cod){const r=await processImage(p.file);
+      if(r){assignImage(cod,p.file,r);URL.revokeObjectURL(p.url);PEND.splice(i,1);done++;}}
+  }
+  SELPEND=null;renderPend();updateImgUI();if(done)render();
+}
+async function reprocessAll(){
+  if(!IMGS.size||imgBusy)return;imgBusy=true;
+  let i=0,skip=0;
+  for(const rec of IMGS.values()){
+    if(rec.restored){skip++;continue;} // NOVO: foto restaurada já está processada — não re-corta
+    setImgStatus(`Reprocessando ${++i}/${IMGS.size-skip} na nova configuração…`);
+    const r=await processImage(rec.file);
+    if(r){URL.revokeObjectURL(rec.url);rec.blob=r.blob;rec.url=URL.createObjectURL(r.blob);}
+    if(i%3===0)await tick();
+  }
+  imgBusy=false;updateImgUI();render();
+  const W=+$('imgSize').value;
+  setImgStatus(`Pronto: ${IMGS.size} fotos em ${W}×${Math.round(W*4/3)} JPG.`+
+    (skip?` ${skip} restauradas do ZIP mantidas como estão (já processadas).`:''));
+}
+function renderPend(){
+  $('pendWrap').hidden=!PEND.length;
+  const box=$('pend');box.innerHTML='';
+  PEND.forEach((p,idx)=>{
+    const d=document.createElement('div');d.className='pendItem'+(SELPEND===idx?' sel':'');
+    d.innerHTML=`<img src="${p.url}" title="${esc(p.name)}"><button class="x" title="Descartar">✕</button><small>${esc(p.name)}</small>`;
+    d.querySelector('img').onclick=()=>{SELPEND=SELPEND===idx?null:idx;renderPend();};
+    d.querySelector('.x').onclick=()=>{URL.revokeObjectURL(p.url);PEND.splice(idx,1);
+      if(SELPEND===idx)SELPEND=null;else if(SELPEND>idx)SELPEND--;renderPend();updateImgUI();};
+    box.appendChild(d);
+  });
+}
+$('tbody').addEventListener('click',e=>{
+  const foto=e.target.closest('.foto');
+  if(foto){
+    const cod=foto.dataset.cod;
+    if(SELPEND!=null){
+      const p=PEND[SELPEND];
+      processImage(p.file).then(r=>{
+        if(!r){setImgStatus('Não consegui ler essa imagem (HEIC? Converta para JPG).');return;}
+        assignImage(cod,p.file,r);
+        URL.revokeObjectURL(p.url);PEND.splice(SELPEND,1);SELPEND=null;
+        renderPend();updateImgUI();render();
+        setImgStatus(`Foto associada a ${cod}.`);
+      });
+    }else{pickFor=cod;$('fileOne').click();}
+    return;
+  }
+  const est=e.target.closest('td.est');
+  if(est&&!est.querySelector('input'))startEstEdit(est);
+});
+$('fileOne').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';const cod=pickFor;
+  if(!f||!cod)return;
+  const r=await processImage(f);
+  if(r){assignImage(cod,f,r);updateImgUI();render();setImgStatus(`Foto associada a ${cod}.`);}
+  else setImgStatus('Formato não suportado — converta para JPG/PNG.');
+};
+$('fileImg').onchange=e=>{intakeImages(e.target.files);e.target.value='';};
+$('btnFolder').onclick=()=>$('folderImg').click();
+$('folderImg').onchange=e=>{intakeImages(e.target.files);e.target.value='';};
+const dropImg=$('dropImg');
+dropImg.ondragover=e=>{e.preventDefault();dropImg.classList.add('on');};
+dropImg.ondragleave=()=>dropImg.classList.remove('on');
+dropImg.ondrop=e=>{e.preventDefault();dropImg.classList.remove('on');intakeImages(e.dataTransfer.files);};
+$('imgSize').onchange=$('imgMode').onchange=reprocessAll;
+$('imgClear').onclick=()=>{
+  if(!confirm('Remover todas as imagens associadas e pendentes?'))return;
+  for(const r of IMGS.values())URL.revokeObjectURL(r.url);IMGS.clear();
+  for(const p of PEND)URL.revokeObjectURL(p.url);PEND=[];SELPEND=null;
+  renderPend();updateImgUI();render();setImgStatus('Imagens limpas.');
+};
+
+/* ================= ZIP sem dependência (método store) ================= */
+const CRC_T=(()=>{const t=new Uint32Array(256);
+  for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c;}return t;})();
+function crc32(u8){let c=0xFFFFFFFF;
+  for(let i=0;i<u8.length;i++)c=CRC_T[(c^u8[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function zipStore(entries){
+  const enc=new TextEncoder(),parts=[],central=[];let offset=0;
+  const now=new Date();
+  const dosT=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+  const dosD=((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+  for(const e of entries){
+    const nm=enc.encode(e.name),crc=crc32(e.u8),sz=e.u8.length;
+    const lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);
+    lh.setUint16(8,0,true);lh.setUint16(10,dosT,true);lh.setUint16(12,dosD,true);
+    lh.setUint32(14,crc,true);lh.setUint32(18,sz,true);lh.setUint32(22,sz,true);
+    lh.setUint16(26,nm.length,true);lh.setUint16(28,0,true);
+    parts.push(new Uint8Array(lh.buffer),nm,e.u8);
+    const ch=new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);
+    ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);ch.setUint16(12,dosT,true);ch.setUint16(14,dosD,true);
+    ch.setUint32(16,crc,true);ch.setUint32(20,sz,true);ch.setUint32(24,sz,true);
+    ch.setUint16(28,nm.length,true);
+    if(e.dir)ch.setUint32(38,0x10,true);
+    ch.setUint32(42,offset,true);
+    central.push(new Uint8Array(ch.buffer),nm);
+    offset+=30+nm.length+sz;
+  }
+  let cdSize=0;for(const c of central)cdSize+=c.length;
+  const eo=new DataView(new ArrayBuffer(22));
+  eo.setUint32(0,0x06054b50,true);eo.setUint16(8,entries.length,true);eo.setUint16(10,entries.length,true);
+  eo.setUint32(12,cdSize,true);eo.setUint32(16,offset,true);
+  return new Blob([...parts,...central,new Uint8Array(eo.buffer)],{type:'application/zip'});
+}
+updateImgUI();
+</script>
+</body>
+</html>
